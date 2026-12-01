@@ -126,6 +126,8 @@
     <string name="video_control_start_delay">Show on start</string>
     <string name="video_control_touch_delay">Show on touch</string>
     <string name="video_control_seek_delay">Show on seek</string>
+    <string name="video_fs_restore_delay">Return to full screen after</string>
+    <string name="video_fs_restore_delay_sub">When something else takes the screen, e.g. the LaneWatch camera or a call, go back to full screen this many seconds after video returns. 0 disables it</string>
     <string name="video_aa_show_status">Show status bar in Android Auto</string>
 
     <string name="enable_exoplayer">Enable ExoPlayer</string>

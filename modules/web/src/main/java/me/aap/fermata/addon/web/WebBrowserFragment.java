@@ -48,7 +48,6 @@ import me.aap.utils.ui.view.ToolBarView;
 @SuppressWarnings("unused")
 public class WebBrowserFragment extends MainActivityFragment
 		implements OverlayMenu.SelectionHandler, MainActivityListener {
-	private boolean fullScreenOnResume;
 
 	@Override
 	public int getFragmentId() {
@@ -105,10 +104,10 @@ public class WebBrowserFragment extends MainActivityFragment
 		FermataChromeClient chrome = v.getWebChromeClient();
 		if (chrome != null) {
 			if (chrome.isFullScreen()) {
+				// Stop the video playing in the background, but remember that full screen is owed:
+				// the page is restored to it when it is back on screen
+				chrome.onPageOffScreen();
 				chrome.exitFullScreen();
-				fullScreenOnResume = true;
-			} else {
-				fullScreenOnResume = false;
 			}
 		}
 	}
@@ -116,16 +115,15 @@ public class WebBrowserFragment extends MainActivityFragment
 	@Override
 	public void onResume() {
 		super.onResume();
-		if (!BuildConfig.AUTO || !fullScreenOnResume) return;
+		if (!BuildConfig.AUTO) return;
 		FermataWebView v = getWebView();
 		if (v == null) return;
+		FermataChromeClient chrome = v.getWebChromeClient();
+		if (chrome == null) return;
 		// Calling here onResume makes the video to not get freezed
 		// when you switch to another app and go back to Fermata
 		v.onResume();
-		MainActivityDelegate.getActivityDelegate(getContext()).onSuccess(a -> a.post(() -> {
-			FermataChromeClient chrome = v.getWebChromeClient();
-			if (chrome != null) chrome.enterFullScreen();
-		}));
+		if (chrome.isFullScreenRestorePending()) chrome.onPageOnScreen();
 	}
 
 	protected void registerListeners(MainActivityDelegate a) {
@@ -193,6 +191,7 @@ public class WebBrowserFragment extends MainActivityFragment
 		FermataChromeClient chrome = v.getWebChromeClient();
 
 		if ((chrome != null) && chrome.isFullScreen()) {
+			chrome.clearFullScreenRestore();
 			chrome.exitFullScreen();
 			return true;
 		}
@@ -282,8 +281,13 @@ public class WebBrowserFragment extends MainActivityFragment
 		} else if (id == R.id.fullscreen || id == R.id.fullscreen_exit) {
 			FermataChromeClient chrome = v.getWebChromeClient();
 			if (chrome == null) return false;
-			if (id == R.id.fullscreen) chrome.enterFullScreen();
-			else chrome.exitFullScreen();
+			if (id == R.id.fullscreen) {
+				chrome.enterFullScreen();
+			} else {
+				// Deliberate: do not restore it afterwards
+				chrome.clearFullScreenRestore();
+				chrome.exitFullScreen();
+			}
 			return true;
 		}
 

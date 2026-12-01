@@ -34,6 +34,7 @@ import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.utils.app.App;
 import me.aap.utils.async.FutureSupplier;
 import me.aap.utils.async.Promise;
+import me.aap.utils.function.Cancellable;
 import me.aap.utils.log.Log;
 import me.aap.utils.ui.activity.ActivityDelegate;
 import me.aap.utils.ui.view.FloatingButton;
@@ -42,12 +43,22 @@ import me.aap.utils.ui.view.FloatingButton;
  * @author Andrey Pavlenko
  */
 public class FermataChromeClient extends WebChromeClient {
+	// A full screen request the page refuses is silent, so it is retried a few times before giving up
+	private static final int MAX_RESTORE_ATTEMPTS = 5;
+	private static final long MIN_RETRY_DELAY = 1500L;
+	private static final long DEFAULT_RESTORE_DELAY = 3000L;
 	private final FermataWebView web;
 	private final ViewGroup fullScreenView;
 	private View customView;
 	private CustomViewCallback customViewCallback;
 	private Promise<Void> fullScreenReq;
 	private long touchStamp;
+	// An interruption (LaneWatch, a call, the system UI taking the screen) may take full screen away
+	// without asking the page, and the page then stays out of it: the video keeps playing at the
+	// page's own size. `restoreWanted` records that full screen is still owed.
+	private boolean restoreWanted;
+	private int restoreAttempt;
+	private Cancellable restoreTask;
 
 	public FermataChromeClient(FermataWebView web, ViewGroup fullScreenView) {
 		this.web = web;
@@ -115,6 +126,9 @@ public class FermataChromeClient extends WebChromeClient {
 
 		customView = view;
 		customViewCallback = callback;
+		restoreWanted = false;
+		restoreAttempt = 0;
+		cancelRestore();
 		addCustomView(view);
 		MainActivityDelegate a = MainActivityDelegate.get(view.getContext());
 		setFullScreen(a, true);
@@ -151,6 +165,111 @@ public class FermataChromeClient extends WebChromeClient {
 
 	public boolean isFullScreen() {
 		return customView != null;
+	}
+
+	/**
+	 * The page is going off screen (the activity paused, the window lost focus or was hidden), e.g.
+	 * the car switched to the LaneWatch camera. If full screen is in use, it is still wanted when the
+	 * page comes back: remembering it is what makes the return automatic.
+	 */
+	public void onPageOffScreen() {
+		if (customViewCallback == null) return;
+		restoreWanted = true;
+		cancelRestore();
+		Log.d("Full screen interrupted: will restore it when the page is back");
+	}
+
+	/**
+	 * The page is on screen again. Restore full screen if an interruption took it.
+	 */
+	public void onPageOnScreen() {
+		if (!restoreWanted) return;
+		if (customViewCallback != null) {
+			// The page restored it itself
+			restoreWanted = false;
+			cancelRestore();
+			return;
+		}
+		restoreAttempt = 0;
+		scheduleRestore();
+	}
+
+	/**
+	 * The user left full screen deliberately (back, the full screen button, a tap on the page):
+	 * nothing is owed any more.
+	 */
+	public void clearFullScreenRestore() {
+		restoreWanted = false;
+		restoreAttempt = 0;
+		cancelRestore();
+	}
+
+	public boolean isFullScreenRestorePending() {
+		return restoreWanted;
+	}
+
+	/**
+	 * Whether the web view is on screen: attached and shown. Its window visibility is not consulted:
+	 * in the car the view forces it to VISIBLE, so it never reports the truth there.
+	 */
+	public boolean isAttached() {
+		return web.isAttachedToWindow() && (web.getVisibility() == VISIBLE);
+	}
+
+	/**
+	 * Ask the page for full screen again and check that it took it. The request is a simulated click
+	 * or a JavaScript call the page may refuse, and a refusal is silent: only reading the state back
+	 * tells whether the page is really full screen again, so retry a few times before giving up.
+	 */
+	private void scheduleRestore() {
+		cancelRestore();
+		if (!restoreWanted) return;
+		MainActivityDelegate a = MainActivityDelegate.get(web.getContext());
+		if (a == null) return;
+		// The first attempt goes immediately, the retries after the configured delay
+		long delay = (restoreAttempt == 0) ? 0L : Math.max(getRestoreDelay(), MIN_RETRY_DELAY);
+		restoreTask = a.postDelayed(this::tryRestore, delay);
+	}
+
+	private void tryRestore() {
+		restoreTask = null;
+		if (!restoreWanted) return;
+
+		if (customViewCallback != null) {
+			restoreWanted = false;
+			return;
+		}
+
+		if (!isAttached()) {
+			// Off screen again, e.g. another interruption. Wait for the next on-screen event.
+			Log.d("Not restoring full screen: the page is off screen");
+			return;
+		}
+
+		if (restoreAttempt >= MAX_RESTORE_ATTEMPTS) {
+			Log.d("Giving up restoring full screen after ", MAX_RESTORE_ATTEMPTS, " attempts");
+			restoreWanted = false;
+			return;
+		}
+
+		restoreAttempt++;
+		Log.d("Restoring full screen after an interruption (attempt ", restoreAttempt, ")");
+		enterFullScreen();
+		scheduleRestore();
+	}
+
+	private void cancelRestore() {
+		Cancellable t = restoreTask;
+		restoreTask = null;
+		if (t != null) t.cancel();
+	}
+
+	private long getRestoreDelay() {
+		MainActivityDelegate a = MainActivityDelegate.get(web.getContext());
+		if (a == null) return DEFAULT_RESTORE_DELAY;
+		int sec = a.getMediaSessionCallback().getPlaybackControlPrefs()
+				.getFullScreenRestoreDelayPref();
+		return (sec > 0) ? (sec * 1000L) : DEFAULT_RESTORE_DELAY;
 	}
 
 	public ViewGroup getFullScreenView() {

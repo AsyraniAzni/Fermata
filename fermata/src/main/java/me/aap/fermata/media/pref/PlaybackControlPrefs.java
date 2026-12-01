@@ -30,6 +30,9 @@ public interface PlaybackControlPrefs extends SharedPreferenceStore {
 	Pref<IntSupplier> VIDEO_CONTROL_TOUCH_DELAY = Pref.i("VIDEO_CONTROL_TOUCH_DELAY", 5);
 	Pref<IntSupplier> VIDEO_CONTROL_SEEK_DELAY = Pref.i("VIDEO_CONTROL_SEEK_DELAY", 3);
 	Pref<BooleanSupplier> VIDEO_AA_SHOW_STATUS = Pref.b("VIDEO_AA_SHOW_STATUS", false);
+	// Seconds to wait, once the video is on screen again, before returning to full screen after an
+	// interruption (LaneWatch, a call, the system UI). 0 disables the automatic return.
+	Pref<IntSupplier> VIDEO_FS_RESTORE_DELAY = Pref.i("VIDEO_FS_RESTORE_DELAY", 3);
 
 	default int getRwFfTimePref() {
 		return getIntPref(RW_FF_TIME);
@@ -73,6 +76,10 @@ public interface PlaybackControlPrefs extends SharedPreferenceStore {
 
 	default boolean getVideoAaShowStatusPref() {
 		return getBooleanPref(VIDEO_AA_SHOW_STATUS);
+	}
+
+	default int getFullScreenRestoreDelayPref() {
+		return getIntPref(VIDEO_FS_RESTORE_DELAY);
 	}
 
 	static long getTimeMillis(long dur, int time, int unit) {

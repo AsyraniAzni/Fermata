@@ -495,6 +495,13 @@ public class SettingsFragment extends MainActivityFragment
 		});
 
 		if (BuildConfig.AUTO) {
+			sub2.addIntPref(o -> {
+				o.store = a.getPlaybackControlPrefs();
+				o.pref = PlaybackControlPrefs.VIDEO_FS_RESTORE_DELAY;
+				o.title = R.string.video_fs_restore_delay;
+				o.subtitle = R.string.video_fs_restore_delay_sub;
+				o.seekMax = 30;
+			});
 			sub2.addBooleanPref(o -> {
 				o.store = a.getPlaybackControlPrefs();
 				o.pref = PlaybackControlPrefs.VIDEO_AA_SHOW_STATUS;

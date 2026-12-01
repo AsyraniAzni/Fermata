@@ -109,6 +109,22 @@ public class FermataWebView extends WebView
 	protected void onWindowVisibilityChanged(int visibility) {
 		if (!BuildConfig.AUTO) super.onWindowVisibilityChanged(visibility);
 		else if (visibility != View.GONE) super.onWindowVisibilityChanged(View.VISIBLE);
+		// In the car the window visibility is forced to VISIBLE above, so a real GONE never arrives:
+		// the focus change is what reports an interruption such as the LaneWatch camera.
+		FermataChromeClient c = chrome;
+		if (c == null) return;
+		if (visibility == View.GONE) c.onPageOffScreen();
+		else c.onPageOnScreen();
+	}
+
+	@Override
+	public void onWindowFocusChanged(boolean hasWindowFocus) {
+		super.onWindowFocusChanged(hasWindowFocus);
+		if (!isCar()) return;
+		FermataChromeClient c = chrome;
+		if (c == null) return;
+		if (hasWindowFocus) c.onPageOnScreen();
+		else c.onPageOffScreen();
 	}
 
 	@Override

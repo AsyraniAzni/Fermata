@@ -56,6 +56,9 @@ public class YoutubeChromeClient extends FermataChromeClient {
 	public boolean canEnterFullScreen() {
 		MainActivityDelegate a = MainActivityDelegate.get(getWebView().getContext());
 		MediaSessionCallback cb = a.getMediaSessionCallback();
+		// Restoring after an interruption must work even if the video is momentarily not reporting
+		// PLAYING or PAUSED, e.g. it is buffering again after the camera took the screen
+		if (isFullScreenRestorePending()) return true;
 		if (!((cb.getEngine() instanceof YoutubeMediaEngine))) return false;
 		int st = cb.getPlaybackState().getState();
 		return (st == STATE_PLAYING) || (st == STATE_PAUSED);
